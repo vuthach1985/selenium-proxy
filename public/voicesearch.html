@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Ghi âm và hỏi Gemini</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; }
+    button { padding: 10px 20px; font-size: 16px; }
+    #response { margin-top: 20px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h2>🎤 Hỏi bằng giọng nói</h2>
+  <button id="startBtn">🎙️ Bấm để nói</button>
+  <div id="question"></div>
+  <div id="response"></div>
+
+  <script>
+    const startBtn = document.getElementById('startBtn');
+    const questionDiv = document.getElementById('question');
+    const responseDiv = document.getElementById('response');
+
+    const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+    recognition.lang = 'vi-VN';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    startBtn.addEventListener('click', () => {
+      responseDiv.textContent = '';
+      questionDiv.textContent = '🎤 Đang nghe...';
+      recognition.start();
+    });
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      questionDiv.textContent = '🗣️ Bạn hỏi: ' + transcript;
+
+      // Gửi câu hỏi tới API Gemini
+    //   fetch('api-gemini.php', {
+    //     method: 'POST',
+    //     headers: { 'Content-Type': 'application/json' },
+    //     body: JSON.stringify({ query: transcript })
+    //   })
+    //   .then(res => res.json())
+    //   .then(data => {
+    //     const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '❌ Không có phản hồi từ Gemini.';
+    //     responseDiv.textContent = '🤖 Gemini trả lời:\n' + reply;
+    //   })
+    //   .catch(err => {
+    //     responseDiv.textContent = '⚠️ Lỗi: ' + err;
+    //   });
+    };
+
+    recognition.onerror = (event) => {
+      questionDiv.textContent = '❌ Lỗi ghi âm: ' + event.error;
+    };
+
+    recognition.onend = () => {
+      if (questionDiv.textContent === '🎤 Đang nghe...') {
+        questionDiv.textContent = '⛔ Không phát hiện âm thanh.';
+      }
+    };
+  </script>
+</body>
+</html>

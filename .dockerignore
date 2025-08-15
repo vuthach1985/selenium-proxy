@@ -1,0 +1,18 @@
+# Sử dụng image Node chính thức
+FROM node:18
+
+# Tạo thư mục trong container
+WORKDIR /usr/src/app
+
+# Copy package và cài đặt
+COPY package*.json ./
+RUN npm install
+
+# Copy toàn bộ code
+COPY . .
+
+# Mở port
+EXPOSE 3002
+
+# Chạy app
+CMD ["node", "index.js"]

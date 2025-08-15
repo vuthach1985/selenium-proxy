@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Gemini Image Editor</title>
+</head>
+<body>
+  <h1>Upload Ảnh và Chỉnh Sửa</h1>
+
+  <!-- <form action="/xulyanh/upload" method="POST" enctype="multipart/form-data">
+    <input type="file" name="image" required />
+    <button type="submit">Upload Ảnh</button>
+  </form> -->
+
+  <form id="uploadForm">
+    <input type="file" name="image" required />
+    <button type="submit">Upload Ảnh</button>
+  </form>
+
+  <div id="uploadedImage">
+    <h2>Ảnh đã upload:</h2>
+    <div id="resultImages">
+      <img id="preview" src="" width="300" />
+    </div>
+    
+  </div>
+
+  <form id="editForm">
+    <h2>Prompt chỉnh sửa ảnh:</h2>
+    <textarea name="prompt" rows="4" cols="50" required></textarea>
+    <button type="submit">Chỉnh sửa</button>
+  </form>
+
+  
+
+  <script>
+    //post form upload ảnh
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const response = await fetch("/xulyanh/upload", {
+        method: "POST",
+        body: formData,
+        credentials: "include"  // ⚠️ Đây là bắt buộc để gửi cookie connect.sid
+      });
+      const data = await response.json();
+      //console.log(data); // In ra dữ liệu trả về từ server để kiểm tra
+      if (data.uploadedImage) {
+        window.location.href = `http://localhost:3002/xulyanh/images/?uploaded=${data.uploadedImage}`; // Chuyển hướng đến trang picture.html với tên ảnh đã upload
+      } else {
+        alert("Upload thất bại!");
+      }
+    });
+
+
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const uploaded = urlParams.get('uploaded'); // Lấy tên ảnh đã upload từ URL
+    if (uploaded) {
+      document.getElementById("preview").src = `http://localhost:3002/upload/${uploaded}`;// Link đường dẫn ảnh đã upload
+    }
+
+    document.getElementById("editForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const prompt = e.target.prompt.value;
+      console.log(`prompt client=${uploaded}`); 
+      const response = await fetch("http://localhost:3002/xulyanh/edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+       // body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ prompt, uploaded }),
+        credentials: "include"  // ⚠️ Đây là bắt buộc để gửi cookie connect.sid
+      });
+
+      const data = await response.json();
+      console.log(data.images[0]); // In ra dữ liệu trả về từ server để kiểm tra
+      const resultDiv = document.getElementById("resultImages");
+      resultDiv.innerHTML = "";
+      data.images.forEach(src => {
+        const img = document.createElement("img");
+        img.src = src;
+        img.width = 300;
+        resultDiv.appendChild(img);
+      });
+      const linkimg = data.images[0].replace("/upload/", "");
+      window.location.href = `http://localhost:3002/xulyanh/images/?uploaded=${linkimg}`;
+    });
+  </script>
+</body>
+</html>

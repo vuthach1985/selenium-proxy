@@ -1,0 +1,199 @@
+const express = require('express');
+const cors = require('cors');
+const puppeteer = require('puppeteer-extra');
+const StealthPlugin = require('puppeteer-extra-plugin-stealth');
+const path = require('path');
+const fs = require('fs');
+
+puppeteer.use(StealthPlugin());
+
+const app = express();
+
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type']
+}));
+
+app.use(express.json());
+
+const browsers = new Map();
+
+function getCookieFile(proxy) {
+  const safeProxyName = proxy.replace(/[:]/g, '_');
+  const dir = path.resolve(__dirname, 'cookies');
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, `${safeProxyName}.json`);
+}
+
+app.post('/open', async (req, res) => {
+  try {
+    const proxy = req.body.proxy; // ip:port:username:password
+    if (!proxy) return res.status(400).send('Missing proxy');
+    if (browsers.has(proxy)) return res.status(400).send('Proxy already opened');
+
+    const parts = proxy.split(':');
+    if (parts.length < 4) {
+      return res.status(400).send('Proxy format must be ip:port:username:password');
+    }
+
+    const [proxyHost, proxyPort, proxyUser, proxyPass] = parts;
+
+    console.log('Opening proxy:', proxy);
+
+    const browser = await puppeteer.launch({
+      headless: false,
+      args: [
+        `--proxy-server=http://${proxyHost}:${proxyPort}`,
+        '--start-maximized',
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-accelerated-2d-canvas',
+        '--disable-gpu',
+        '--window-size=1920,1080',
+        '--disable-blink-features=AutomationControlled'
+      ],
+      defaultViewport: null
+    });
+
+    const page = await browser.newPage();
+
+    // Fake User-Agent + Accept-Language
+    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36');
+    await page.setExtraHTTPHeaders({ 'Accept-Language': 'en-US,en;q=0.9' });
+
+    // Fake timezone
+    await page.evaluateOnNewDocument(() => {
+      const timezone = 'Asia/Ho_Chi_Minh';
+      const IntlDateTimeFormat = Intl.DateTimeFormat;
+      Intl.DateTimeFormat = function (locales, options) {
+        options = options || {};
+        options.timeZone = timezone;
+        return new IntlDateTimeFormat(locales, options);
+      };
+    });
+
+    // Fake WebGL
+    await page.evaluateOnNewDocument(() => {
+      const getParameter = WebGLRenderingContext.prototype.getParameter;
+      WebGLRenderingContext.prototype.getParameter = function (parameter) {
+        if (parameter === 37445) return 'Intel Inc.'; // VENDOR
+        if (parameter === 37446) return 'Intel(R) Iris(TM) Plus Graphics'; // RENDERER
+        return getParameter.call(this, parameter);
+      };
+    });
+
+    // Fake permissions
+    await page.evaluateOnNewDocument(() => {
+      const originalQuery = window.navigator.permissions.query;
+      window.navigator.permissions.query = (parameters) => (
+        parameters.name === 'notifications'
+          ? Promise.resolve({ state: Notification.permission })
+          : originalQuery(parameters)
+      );
+    });
+
+    // Fake geolocation (tọa độ Hà Nội)
+    await page.evaluateOnNewDocument(() => {
+      const getCurrentPosition = navigator.geolocation.getCurrentPosition;
+      navigator.geolocation.getCurrentPosition = function (success, error, options) {
+        success({
+          coords: {
+            latitude: 21.0278,
+            longitude: 105.8342,
+            accuracy: 10
+          }
+        });
+      };
+      const watchPosition = navigator.geolocation.watchPosition;
+      navigator.geolocation.watchPosition = function (success, error, options) {
+        success({
+          coords: {
+            latitude: 21.0278,
+            longitude: 105.8342,
+            accuracy: 10
+          }
+        });
+      };
+    });
+
+    // Override plugins & webdriver
+    await page.evaluateOnNewDocument(() => {
+      Object.defineProperty(navigator, 'plugins', {
+        get: () => [1, 2, 3]
+      });
+      Object.defineProperty(navigator, 'webdriver', {
+        get: () => false
+      });
+    });
+
+    // Fake screen resolution & color depth
+    await page.evaluateOnNewDocument(() => {
+      Object.defineProperty(window.screen, 'width', { get: () => 1920 });
+      Object.defineProperty(window.screen, 'height', { get: () => 1080 });
+      Object.defineProperty(window.screen, 'availWidth', { get: () => 1920 });
+      Object.defineProperty(window.screen, 'availHeight', { get: () => 1080 });
+      Object.defineProperty(window.screen, 'colorDepth', { get: () => 24 });
+      Object.defineProperty(window.screen, 'pixelDepth', { get: () => 24 });
+    });
+
+    // Proxy authentication
+    await page.authenticate({ username: proxyUser, password: proxyPass });
+
+    // Load cookies if exist
+    const cookieFile = getCookieFile(proxy);
+    if (fs.existsSync(cookieFile)) {
+      const cookies = JSON.parse(fs.readFileSync(cookieFile, 'utf8'));
+      if (cookies.length > 0) {
+        await page.setCookie(...cookies);
+        console.log(`Loaded cookies for proxy ${proxy}`);
+      }
+    }
+
+    // Open Google
+    const response = await page.goto('https://www.google.com', { waitUntil: 'networkidle2' });
+
+    if (!response || !response.ok()) {
+      await browser.close();
+      return res.status(500).send(`Failed to load page, status: ${response ? response.status() : 'no response'}`);
+    }
+
+    browsers.set(proxy, { browser, page, cookieFile });
+    res.send(`Opened proxy ${proxy} and loaded Google`);
+
+  } catch (error) {
+    console.error('Error opening proxy:', error);
+    res.status(500).send('Error opening proxy: ' + error.message);
+  }
+});
+
+app.post('/close', async (req, res) => {
+  try {
+    const proxy = req.body.proxy;
+    if (!proxy) return res.status(400).send('Missing proxy');
+
+    const session = browsers.get(proxy);
+    if (!session) return res.status(400).send('Proxy not opened');
+
+    const { browser, page, cookieFile } = session;
+
+    try {
+      const cookies = await page.cookies();
+      fs.writeFileSync(cookieFile, JSON.stringify(cookies, null, 2));
+      console.log(`Saved cookies for proxy ${proxy}`);
+    } catch (err) {
+      console.error(`Error saving cookies for proxy ${proxy}:`, err);
+    }
+
+    await browser.close();
+    browsers.delete(proxy);
+    res.send(`Closed proxy ${proxy} and saved cookies`);
+  } catch (error) {
+    console.error('Error closing proxy:', error);
+    res.status(500).send('Error closing proxy: ' + error.message);
+  }
+});
+
+const PORT = 4500;
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

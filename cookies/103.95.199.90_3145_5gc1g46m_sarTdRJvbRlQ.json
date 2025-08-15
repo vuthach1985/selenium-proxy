@@ -1,0 +1,32 @@
+[
+  {
+    "name": "NID",
+    "value": "525=S8Tw0qlR7dUgYFhL4Epd4vtBGIAoVggpqqZ4Kpal86eeeRcOfvz-yMJQ34hvxZaFLIwYUlZSLiXzkGVd_vsUqIlW-YnpGbzPLLJB739m6OgIFXYbKLhNU9wjHjY9Jy-vuIkSPmmvnkkpzcDVVHPYYPJaG6kcRCmZi-5hPvLQYdX0GFw_Yofg-xF9ryd8dHXyLGBwj-wAG1GxaZK750xn70U3_6_5",
+    "domain": ".google.com",
+    "path": "/",
+    "expires": 1770867998.252954,
+    "size": 227,
+    "httpOnly": true,
+    "secure": true,
+    "session": false,
+    "sameSite": "None",
+    "priority": "Medium",
+    "sameParty": false,
+    "sourceScheme": "Secure"
+  },
+  {
+    "name": "AEC",
+    "value": "AVh_V2i1i8eG2w77uHV5cmqxeKrbfHu8v-uCPJh404RiRErJKfnFPL46VA",
+    "domain": ".google.com",
+    "path": "/",
+    "expires": 1770608799.269967,
+    "size": 61,
+    "httpOnly": true,
+    "secure": true,
+    "session": false,
+    "sameSite": "Lax",
+    "priority": "Medium",
+    "sameParty": false,
+    "sourceScheme": "Secure"
+  }
+]

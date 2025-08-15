@@ -1,0 +1,104 @@
+const express = require('express');
+const cors = require('cors');
+const puppeteer = require('puppeteer-extra');
+const StealthPlugin = require('puppeteer-extra-plugin-stealth');
+const path = require('path');
+const fs = require('fs');
+
+puppeteer.use(StealthPlugin());
+
+const app = express();
+
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type']
+}));
+
+app.use(express.json());
+
+const browsers = new Map();
+
+function ensureUserDataDir(proxy) {
+  const safeProxyName = proxy.replace(/[:]/g, '_');
+  const dir = path.resolve(__dirname, 'user_data', safeProxyName);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+app.post('/open', async (req, res) => {
+  try {
+    const proxy = req.body.proxy; // ip:port:username:password
+    if (!proxy) return res.status(400).send('Missing proxy');
+    if (browsers.has(proxy)) return res.status(400).send('Proxy already opened');
+
+    const parts = proxy.split(':');
+    if (parts.length < 4) {
+      return res.status(400).send('Proxy format must be ip:port:username:password');
+    }
+
+    const [proxyHost, proxyPort, proxyUser, proxyPass] = parts;
+    const userDataDir = ensureUserDataDir(proxy);
+
+    console.log('Opening proxy:', proxy);
+
+    const browser = await puppeteer.launch({
+      headless: false,
+      args: [
+        `--proxy-server=http://${proxyHost}:${proxyPort}`,
+        '--start-maximized',
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-accelerated-2d-canvas',
+        '--disable-gpu',
+        '--window-size=1920,1080',
+        '--disable-blink-features=AutomationControlled'
+      ],
+      defaultViewport: null,
+      userDataDir
+    });
+
+    const [page] = await browser.pages();
+
+    // Đặt xác thực proxy cho page
+    await page.authenticate({ username: proxyUser, password: proxyPass });
+
+    // Mở trang Google kiểm tra
+    const response = await page.goto('https://www.google.com', { waitUntil: 'networkidle2' });
+    
+    if (!response || !response.ok()) {
+      await browser.close();
+      return res.status(500).send(`Failed to load page, status: ${response ? response.status() : 'no response'}`);
+    }
+
+    browsers.set(proxy, browser);
+    res.send(`Opened proxy ${proxy} and loaded Google`);
+
+  } catch (error) {
+    console.error('Error opening proxy:', error);
+    res.status(500).send('Error opening proxy: ' + error.message);
+  }
+});
+
+app.post('/close', async (req, res) => {
+  try {
+    const proxy = req.body.proxy;
+    if (!proxy) return res.status(400).send('Missing proxy');
+
+    const browser = browsers.get(proxy);
+    if (!browser) return res.status(400).send('Proxy not opened');
+
+    await browser.close();
+    browsers.delete(proxy);
+    res.send(`Closed proxy ${proxy}`);
+  } catch (error) {
+    console.error('Error closing proxy:', error);
+    res.status(500).send('Error closing proxy: ' + error.message);
+  }
+});
+
+const PORT = 4500;
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

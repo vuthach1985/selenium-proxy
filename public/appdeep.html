@@ -1,0 +1,64 @@
+
+    <link href="http://localhost:3002/css/v3.css" type="text/css" rel="stylesheet" />
+    <link rel="stylesheet" href="http://localhost:3002/css/bootstrap.min.css" type="text/css" />
+<div class="bodyChat">
+<p id="subname"><b class="icon-chat"></b>Công Ty Nina</p>
+<div class="chat-container">
+    <div class="message-container scrollbar"></div>
+    <div class="input-container">
+        <input id="inputChat"  placeholder="Nội dung cần tìm...">
+        <button onclick="callAPI_Deep()" class="loadbuton"><img class="nonebackground" src="http://localhost:3002/images/sent.png" width="27" alt="Gửi"/></button>
+    </div>
+    <span class="note-chat">Thông tin chỉ mang tính tham khảo. Được tư vấn bởi AI Chat Nina.</span>
+</div>
+</div>
+
+<div class="modal fade" id="popup-contact" tabindex="-1" role="dialog" aria-labelledby="popup-contact-label" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-top modal-lg" role="document">
+        <div class="modal-content">                     
+            <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+            </button>       
+            <div class="modal-body">
+                <div class="box-lienhe">
+                    <div class="wap_1200 css_lienhe">
+                        <div class="td-tc1">Liên hệ với công ty nina</div>
+                        <div class="td-tc2">Hãy điền đầy đủ thông tin vào form bên dưới.</div>
+
+                        <form class="contact-form validation-contact col-lg-12" novalidate method="post" action="index.php" enctype="multipart/form-data">
+                            <div class="form-row">
+                                <div class="contact-input col-sm-6">
+                                    <input type="text" class="form-control text-sm" id="fullname-contact" name="dataBaogia[fullname]" placeholder="Họ tên" value="" required />
+                                    <div class="invalid-feedback">Vui lòng nhập họ tên</div>
+                                </div>
+                                <div class="contact-input col-sm-6">
+                                    <input type="number" class="form-control text-sm" id="phone-contact" name="dataBaogia[phone]" placeholder="Số điện thoại" value="" required />
+                                    <div class="invalid-feedback">Vui lòng nhập số điện thoại</div>
+                                </div>         
+                            </div>
+                            <div class="form-row">
+                                <div class="contact-input col-sm-6">
+                                    <input type="email" class="form-control text-sm" id="email-contact" name="dataBaogia[email]" placeholder="Email" value="" required />
+                                    <div class="invalid-feedback">Vui lòng nhập email</div>
+                                </div>
+                                <div class="contact-input col-sm-6">
+                                    <input type="text" class="form-control text-sm" id="address-contact" name="dataBaogia[address]" placeholder="Địa chỉ" value=""  />
+                                    <div class="invalid-feedback">Vui lòng nhập địa chỉ</div>
+                                </div>
+                            </div>            
+                            <div class="contact-input">
+                                <textarea class="form-control text-sm" id="content-contact" name="dataBaogia[content]" placeholder="Yêu cầu"  /></textarea>
+                                <div class="invalid-feedback">Vui lòng nhập nội dung</div>
+                            </div>           
+                            <input type="submit" class="btn btn-primary mr-2 guimail" name="submit-contact" value="Gửi" disabled />
+                            <input type="reset" class="btn btn-secondary" value="Nhập lại" />
+                            <input type="hidden" name="recaptcha_response_baogia" id="recaptchaResponseContact">
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="http://localhost:3002/js/bootstrap.bundle.min.js"></script>
+<script src="http://localhost:3002/js/script.js" crossorigin="anonymous" defer></script>
