@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "postinstall": "npx puppeteer browsers install chrome",
+     "postinstall": "npx puppeteer install chrome",
     "start": "pm2 start index.js --no-daemon",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
