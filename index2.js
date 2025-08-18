@@ -8,14 +8,9 @@ const fs = require('fs');
 puppeteer.use(StealthPlugin());
 
 const app = express();
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST'],
-  allowedHeaders: ['Content-Type']
-}));
+app.use(cors({ origin: '*', methods: ['GET','POST'], allowedHeaders: ['Content-Type'] }));
 app.use(express.json());
 
-// Đọc proxies.txt
 function getProxies() {
   const filePath = path.join(__dirname, 'proxies.txt');
   if (!fs.existsSync(filePath)) return [];
@@ -28,7 +23,18 @@ function getProxies() {
 const browsers = new Map();
 
 // Trang HTML
-app.get('/', (req, res) => {
+app.get('/', async (req, res) => {
+  // Đóng toàn bộ proxy đang mở trước khi load trang
+  for (let [proxy, browser] of browsers.entries()) {
+    try {
+      await browser.close();
+    } catch (e) {
+      console.error(`Không thể đóng proxy ${proxy}:`, e.message);
+    }
+    browsers.delete(proxy);
+  }
+
+  // Lấy danh sách proxy từ file
   const proxies = getProxies();
   let html = `
     <!DOCTYPE html>
@@ -47,18 +53,16 @@ app.get('/', (req, res) => {
       </td>
     </tr>`;
   });
-  html += `
-    </table>
+  html += `</table>
     <script>
-    function openProxy(proxy) {
-      fetch('/open', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({proxy})});
-    }
-    function closeProxy(proxy) {
-      fetch('/close', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({proxy})});
-    }
+      function openProxy(proxy) {
+        fetch('/open', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({proxy})});
+      }
+      function closeProxy(proxy) {
+        fetch('/close', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({proxy})});
+      }
     </script>
-    </body></html>
-  `;
+    </body></html>`;
   res.send(html);
 });
 
@@ -71,26 +75,37 @@ app.post('/open', async (req, res) => {
 
     const [host, port, user, pass] = proxy.split(':');
 
-    // Đường dẫn lưu profile Chrome
-    // const userDataDirPath = path.join(__dirname, 'userdata', encodeURIComponent(proxy));
+    // 1 proxy = 1 folder profile
     const profileFolder = encodeURIComponent(`${host}`);
     const userDataDirPath = path.join(__dirname, 'userdata', profileFolder);
 
+    // Tạo folder nếu chưa có
+    if (!fs.existsSync(userDataDirPath)) fs.mkdirSync(userDataDirPath, { recursive: true });
+
+    // Xóa file lock nếu tồn tại
+    const lockFile = path.join(userDataDirPath, 'SingletonLock');
+    if (fs.existsSync(lockFile)) fs.unlinkSync(lockFile);
+
     const browser = await puppeteer.launch({
-      headless: false, // GUI
+      headless: false,
+      // userDataDir: userDataDirPath,
       args: [
+        `--proxy-server=http://${host}:${port}`,
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-blink-features=AutomationControlled',
         '--start-maximized',
-        `--window-size=1920,1080`
-      ],
-      userDataDir: userDataDirPath
+        '--window-size=1920,1080'
+      ]
     });
 
-    console.log('Loaded browser with userDataDir:', userDataDirPath);
+    const pages = await browser.pages();
+    const page = pages[0]; // dùng tab mặc định
 
-    const page = await browser.newPage();
+    // Nếu proxy có auth
+    if (user && pass) {
+      await page.authenticate({ username: user, password: pass });
+    }
 
     // Set User-Agent + Accept-Language
     await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36');
@@ -101,16 +116,11 @@ app.post('/open', async (req, res) => {
       Object.defineProperty(navigator, 'webdriver', { get: () => false });
     });
 
-    // Nếu dùng proxy có authentication
-    if (user && pass) {
-      await page.authenticate({ username: user, password: pass });
-    }
-
-    // Mở Gmail
-    await page.goto('https://mail.google.com', { waitUntil: 'networkidle2', timeout: 60000 });
+    // Nếu muốn mở tab trắng hoàn toàn
+    await page.goto('about:blank', { waitUntil: 'domcontentloaded' });
 
     browsers.set(proxy, browser);
-    res.send(`Opened proxy ${proxy} và mở Gmail thành công`);
+    res.send(`Opened proxy ${proxy}. Lần đầu login Gmail thủ công, các lần sau tự động.`);
   } catch (err) {
     res.status(500).send(err.message);
   }

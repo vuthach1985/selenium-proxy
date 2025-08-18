@@ -11,6 +11,9 @@ const app = express();
 app.use(cors({ origin: '*', methods: ['GET','POST'], allowedHeaders: ['Content-Type'] }));
 app.use(express.json());
 
+const browsers = new Map();
+
+// Lấy danh sách proxy từ file proxies.txt
 function getProxies() {
   const filePath = path.join(__dirname, 'proxies.txt');
   if (!fs.existsSync(filePath)) return [];
@@ -20,21 +23,8 @@ function getProxies() {
     .filter(p => p);
 }
 
-const browsers = new Map();
-
-// Trang HTML
+// Giao diện quản lý proxy
 app.get('/', async (req, res) => {
-  // Đóng toàn bộ proxy đang mở trước khi load trang
-  for (let [proxy, browser] of browsers.entries()) {
-    try {
-      await browser.close();
-    } catch (e) {
-      console.error(`Không thể đóng proxy ${proxy}:`, e.message);
-    }
-    browsers.delete(proxy);
-  }
-
-  // Lấy danh sách proxy từ file
   const proxies = getProxies();
   let html = `
     <!DOCTYPE html>
@@ -43,10 +33,12 @@ app.get('/', async (req, res) => {
     <body>
     <h1>Danh sách Proxy</h1>
     <table border="1" cellpadding="5" cellspacing="0">
-    <tr><th>Proxy</th><th>Hành động</th></tr>`;
+    <tr><th>Proxy</th><th>Trạng thái</th><th>Hành động</th></tr>`;
   proxies.forEach(proxy => {
+    const status = browsers.has(proxy) ? "Đang mở" : "Đang tắt";
     html += `<tr>
       <td>${proxy}</td>
+      <td>${status}</td>
       <td>
         <button onclick="openProxy('${proxy}')">Mở</button>
         <button onclick="closeProxy('${proxy}')">Tắt</button>
@@ -56,10 +48,18 @@ app.get('/', async (req, res) => {
   html += `</table>
     <script>
       function openProxy(proxy) {
-        fetch('/open', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({proxy})});
+        fetch('/open', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({proxy})
+        }).then(r=>r.text()).then(alert);
       }
       function closeProxy(proxy) {
-        fetch('/close', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({proxy})});
+        fetch('/close', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({proxy})
+        }).then(r=>r.text()).then(alert);
       }
     </script>
     </body></html>`;
@@ -70,25 +70,23 @@ app.get('/', async (req, res) => {
 app.post('/open', async (req, res) => {
   try {
     const proxy = req.body.proxy;
-    if (!proxy) return res.status(400).send('Missing proxy');
-    if (browsers.has(proxy)) return res.status(400).send('Proxy already opened');
+    if (!proxy) return res.status(400).send('Thiếu proxy');
+    if (browsers.has(proxy)) return res.status(400).send('Proxy đã mở rồi');
 
     const [host, port, user, pass] = proxy.split(':');
 
-    // 1 proxy = 1 folder profile
-    const profileFolder = encodeURIComponent(`${host}`);
+    // Tạo folder profile riêng cho proxy
+    const profileFolder = encodeURIComponent(host);
     const userDataDirPath = path.join(__dirname, 'userdata', profileFolder);
-
-    // Tạo folder nếu chưa có
     if (!fs.existsSync(userDataDirPath)) fs.mkdirSync(userDataDirPath, { recursive: true });
 
-    // Xóa file lock nếu tồn tại
+    // Xóa lock file (tránh Chrome báo lỗi profile in use)
     const lockFile = path.join(userDataDirPath, 'SingletonLock');
     if (fs.existsSync(lockFile)) fs.unlinkSync(lockFile);
 
     const browser = await puppeteer.launch({
       headless: false,
-      // userDataDir: userDataDirPath,
+      userDataDir: userDataDirPath,
       args: [
         `--proxy-server=http://${host}:${port}`,
         '--no-sandbox',
@@ -99,15 +97,14 @@ app.post('/open', async (req, res) => {
       ]
     });
 
-    const pages = await browser.pages();
-    const page = pages[0]; // dùng tab mặc định
+    const page = (await browser.pages())[0];
 
-    // Nếu proxy có auth
+    // Proxy auth
     if (user && pass) {
       await page.authenticate({ username: user, password: pass });
     }
 
-    // Set User-Agent + Accept-Language
+    // Fake UA + language
     await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36');
     await page.setExtraHTTPHeaders({ 'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7' });
 
@@ -116,11 +113,10 @@ app.post('/open', async (req, res) => {
       Object.defineProperty(navigator, 'webdriver', { get: () => false });
     });
 
-    // Nếu muốn mở tab trắng hoàn toàn
-    await page.goto('about:blank', { waitUntil: 'domcontentloaded' });
+    await page.goto('https://google.com', { waitUntil: 'domcontentloaded' });
 
     browsers.set(proxy, browser);
-    res.send(`Opened proxy ${proxy}. Lần đầu login Gmail thủ công, các lần sau tự động.`);
+    res.send(`Đã mở proxy ${proxy}. Login Gmail lần đầu, lần sau auto giữ phiên.`);
   } catch (err) {
     res.status(500).send(err.message);
   }
@@ -130,13 +126,13 @@ app.post('/open', async (req, res) => {
 app.post('/close', async (req, res) => {
   try {
     const proxy = req.body.proxy;
-    if (!proxy) return res.status(400).send('Missing proxy');
+    if (!proxy) return res.status(400).send('Thiếu proxy');
     const browser = browsers.get(proxy);
-    if (!browser) return res.status(400).send('Proxy not opened');
+    if (!browser) return res.status(400).send('Proxy chưa mở');
 
     await browser.close();
     browsers.delete(proxy);
-    res.send(`Closed proxy ${proxy}`);
+    res.send(`Đã đóng proxy ${proxy}`);
   } catch (err) {
     res.status(500).send(err.message);
   }
